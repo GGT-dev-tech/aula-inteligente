@@ -1,99 +1,136 @@
 from fastapi import FastAPI, Depends, HTTPException, Body
 from fastapi.middleware.cors import CORSMiddleware
-from . import models, schemas, crud, auth, database, ai_service
-from .dependencies import get_db
 from sqlalchemy.orm import Session
-from app.auth import get_current_user   # ESSA LINHA É A QUE ESTAVA FALTANDO!
-from app.ai_service import generate_lesson
 
+# Imports internos
+from . import models, schemas, crud, auth, ai_service
+from .database import engine, get_db
+from .auth import get_current_user
+
+# Cria as tabelas no banco (se ainda não existirem)
+models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Aula Inteligente MVP")
 
+# CORS para permitir comunicação com o frontend (Vite na porta 5173)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Vite default
+    allow_origins=["http://localhost:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-models.Base.metadata.create_all(bind=database.engine)
-
-# Rotas já mostradas antes + uma extra para teste rápido
+# ===========================
+# AUTENTICAÇÃO
+# ===========================
 @app.post("/auth/register", response_model=schemas.UserOut)
-def register(user: schemas.UserCreate, db=Depends(get_db)):
+def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
     return crud.create_user(db, user)
 
 @app.post("/auth/login")
-def login(form: schemas.Login, db=Depends(get_db)):
+def login(form: schemas.Login, db: Session = Depends(get_db)):
     return crud.login_user(db, form.email, form.password)
 
-@app.post("/lessons/generate", response_model=schemas.LessonOut)
-async def generate(req: schemas.LessonGenerate, user=Depends(auth.get_current_user), db=Depends(get_db)):
-    if user.role != "professor":
-        raise HTTPException(403, "Apenas professores")
-    return await crud.generate_and_save_lesson(db, req, user.id)
+# ===========================
+# AULAS
+# ===========================
+@app.post("/lessons/generate")
+async def generate_lesson_endpoint(
+    req: schemas.LessonGenerate,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if current_user.role != "professor":
+        raise HTTPException(status_code=403, detail="Apenas professores podem gerar aulas")
+    return await crud.generate_and_save_lesson(db, req, current_user.id)
 
 @app.post("/lessons/publish/{lesson_id}")
-def publish(lesson_id: int, user=Depends(auth.get_current_user), db=Depends(get_db)):
-    return crud.publish_lesson(db, lesson_id, user)
+def publish_lesson(
+    lesson_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    return crud.publish_lesson(db, lesson_id, current_user)
 
 @app.get("/lessons")
-def my_lessons(user=Depends(auth.get_current_user), db=Depends(get_db)):
-    lessons = crud.get_published_lessons_for_user(db, user)
+def list_published_lessons(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    lessons = crud.get_published_lessons_for_user(db, current_user)
     return [schemas.LessonOut.from_orm(l) for l in lessons]
 
-@app.get("/lessons/{lesson_id}", response_model=schemas.LessonOut)
-def get_lesson(lesson_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+@app.get("/lessons/{lesson_id}")
+def get_lesson(
+    lesson_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
     lesson = db.query(models.Lesson).filter(models.Lesson.id == lesson_id).first()
     if not lesson:
-        raise HTTPException(404, "Aula não encontrada")
-    # Permissão simples: aluno pode ver só se publicada
+        raise HTTPException(status_code=404, detail="Aula não encontrada")
+    
+    # Alunos só veem aulas publicadas
     if current_user.role == "aluno" and not lesson.published:
-        raise HTTPException(403, "Aula não publicada")
-    return lesson
+        raise HTTPException(status_code=403, detail="Aula não publicada")
+    
+    return schemas.LessonOut.from_orm(lesson)
 
+# ===========================
+# CHATBOT
+# ===========================
 @app.post("/chat")
 async def chat_with_lesson(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth.get_current_user),
     lesson_id: int = Body(..., embed=True),
-    message: str = Body(..., embed=True)
+    message: str = Body(..., embed=True),
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
     # Busca a aula
     lesson = db.query(models.Lesson).filter(models.Lesson.id == lesson_id).first()
     if not lesson:
-        raise HTTPException(404, "Aula não encontrada")
+        raise HTTPException(status_code=404, detail="Aula não encontrada")
 
     # Monta contexto com conteúdo + exercícios
     exercises_text = ""
     for ex in lesson.exercises:
-        options = " | ".join(json.loads(ex.options)) if ex.options else ""
+        try:
+            options = " | ".join(json.loads(ex.options or "[]"))
+        except:
+            options = ""
         exercises_text += f"Pergunta: {ex.question}\nOpções: {options}\nResposta correta: {ex.correct_answer}\n\n"
 
     context = f"""
-    Você é uma professora carinhosa do ensino fundamental.
-    Aula: {lesson.title}
-    Conteúdo:
-    {lesson.content_md}
+Você é uma professora carinhosa e paciente do ensino fundamental.
 
-    Exercícios:
-    {exercises_text}
+Título da aula: {lesson.title}
 
-    Pergunta do aluno: {message}
+Conteúdo principal da aula:
+{lesson.content_md}
 
-    Responda de forma clara, didática e nunca dê a resposta direta do exercício.
-    Use exemplos simples e incentive o aluno a pensar.
-    """
+Exercícios da aula:
+{exercises_text}
 
-    # Chama a IA (llama3.2:1b ou o que você estiver usando)
-    ai_result = await ai_service.generate_lesson(
-        prompt=context,
-        title="Resposta da Professora IA",
-        subject="Chat"
-    )
+Pergunta do aluno: {message}
 
-    reply = ai_result.get("lesson_md", "Desculpe, não consegui responder agora. Tente de novo!")
-    reply = reply.replace("# Resposta da Professora IA", "").strip()
+INSTRUÇÕES IMPORTANTES:
+- Responda APENAS à pergunta do aluno.
+- Seja clara, didática e use exemplos simples.
+- Nunca dê a resposta direta de um exercício — guie o aluno a pensar.
+- Seja breve e amigável.
+- Não repita o conteúdo inteiro da aula.
+"""
+
+    try:
+        ai_result = await ai_service.generate_lesson(
+            prompt=context,
+            title="Resposta da Professora IA",
+            subject="Chat"
+        )
+        reply = ai_result.get("lesson_md", "Desculpe, não consegui responder agora. Tente novamente!")
+        reply = reply.replace("# Resposta da Professora IA", "").strip()
+    except Exception as e:
+        reply = "Ops, a professora IA está pensando... Tente de novo em alguns segundos!"
 
     return {"reply": reply}

@@ -1,116 +1,169 @@
-import { useState } from 'react';
-import axios from 'axios';
-import { useNavigate } from 'react-router-dom'; // ESSENCIAL PARA REDIRECIONAR
+import { useState } from "react";
+import axios from "axios";
+import { useNavigate } from "react-router-dom";
 
 export default function Login() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
   const [isRegister, setIsRegister] = useState(false);
-  const [role, setRole] = useState('aluno');
-  const navigate = useNavigate(); // AQUI ESTÁ A MÁGICA
+  const [role, setRole] = useState("aluno");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMessage(null);
+    setLoading(true);
 
-    const url = isRegister 
-      ? `${import.meta.env.VITE_API_URL}/auth/register` 
+    // Validação básica
+    if (!email.includes("@") || password.length < 6) {
+      setMessage({ type: "error", text: "Email inválido ou senha muito curta (mínimo 6 caracteres)" });
+      setLoading(false);
+      return;
+    }
+
+    const url = isRegister
+      ? `${import.meta.env.VITE_API_URL}/auth/register`
       : `${import.meta.env.VITE_API_URL}/auth/login`;
 
-    const payload = isRegister 
-      ? { email, password, full_name: email.split('@')[0] || 'Usuário', role } 
+    const payload = isRegister
+      ? { email, password, full_name: fullName || email.split("@")[0], role }
       : { email, password };
 
     try {
       const res = await axios.post(url, payload);
 
-      // SÓ FAZ LOGIN SE NÃO FOR REGISTRO
-      if (!isRegister) {
+      if (isRegister) {
+        setMessage({ type: "success", text: "Conta criada com sucesso! Agora faça login." });
+        setIsRegister(false);
+        setPassword("");
+        setFullName("");
+      } else {
         const token = res.data.access_token;
         const userRole = res.data.role;
 
-        // Salva o token e o papel
-        localStorage.setItem('token', token);
-        localStorage.setItem('role', userRole);
+        localStorage.setItem("token", token);
+        localStorage.setItem("role", userRole);
 
-        // REDIRECIONA PARA A TELA CERTA!
-        if (userRole === 'professor') {
-          navigate('/professor');
-        } else if (userRole === 'aluno') {
-          navigate('/student');
-        } else if (userRole === 'responsavel') {
-          navigate('/responsavel');
+        // Redirecionamento automático
+        if (userRole === "professor") {
+          navigate("/professor");
+        } else if (userRole === "aluno") {
+          navigate("/student");
+        } else if (userRole === "responsavel") {
+          navigate("/responsavel");
         } else {
-          navigate('/'); // fallback
+          navigate("/");
         }
-      } else {
-        // Se for registro, avisa e volta pro login
-        alert('Conta criada com sucesso! Agora faça login.');
-        setIsRegister(false);
-        setPassword('');
       }
     } catch (err: any) {
-      const message = err.response?.data?.detail || 'Erro ao fazer login/registro';
-      alert(message);
+      const errorMsg = err.response?.data?.detail || "Erro ao processar. Tente novamente.";
+      setMessage({ type: "error", text: errorMsg });
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-100 to-purple-100">
-      <form onSubmit={handleSubmit} className="bg-white p-10 rounded-2xl shadow-2xl w-full max-w-md">
-        <h2 className="text-4xl font-bold text-center mb-8 text-indigo-700">
-          {isRegister ? 'Criar Conta' : 'Bem-vindo de volta!'}
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-100 via-purple-100 to-pink-100 p-4">
+      <div className="bg-white rounded-3xl shadow-2xl p-10 w-full max-w-lg">
+        <h2 className="text-4xl font-bold text-center mb-10 text-indigo-700">
+          {isRegister ? "Crie sua Conta" : "Bem-vindo de volta!"}
         </h2>
 
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-full p-4 border border-gray-300 rounded-lg mb-4 focus:outline-none focus:border-indigo-500"
-          required
-        />
-
-        <input
-          type="password"
-          placeholder="Senha"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full p-4 border border-gray-300 rounded-lg mb-6 focus:outline-none focus:border-indigo-500"
-          required
-        />
-
-        {isRegister && (
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="w-full p-4 border border-gray-300 rounded-lg mb-6 focus:outline-none"
+        {/* Mensagem de status */}
+        {message && (
+          <div
+            className={`p-4 rounded-xl text-center font-medium mb-6 ${
+              message.type === "success"
+                ? "bg-green-100 text-green-800 border border-green-300"
+                : "bg-red-100 text-red-800 border border-red-300"
+            }`}
           >
-            <option value="aluno">Sou Aluno</option>
-            <option value="professor">Sou Professor</option>
-            <option value="responsavel">Sou Responsável</option>
-          </select>
+            {message.text}
+          </div>
         )}
 
-        <button
-          type="submit"
-          className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-4 rounded-lg font-bold text-lg hover:from-indigo-700 hover:to-purple-700 transition shadow-lg"
-        >
-          {isRegister ? 'Criar Minha Conta' : 'Entrar na Plataforma'}
-        </button>
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <input
+            type="email"
+            placeholder="Seu email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full px-6 py-4 border border-gray-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-indigo-300 focus:border-indigo-500 transition text-lg"
+            required
+            disabled={loading}
+          />
 
-        <p className="mt-6 text-center text-gray-600">
+          {isRegister && (
+            <input
+              type="text"
+              placeholder="Seu nome completo (opcional)"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="w-full px-6 py-4 border border-gray-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-indigo-300 focus:border-indigo-500 transition text-lg"
+              disabled={loading}
+            />
+          )}
+
+          <input
+            type="password"
+            placeholder="Sua senha"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full px-6 py-4 border border-gray-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-indigo-300 focus:border-indigo-500 transition text-lg"
+            required
+            disabled={loading}
+          />
+
+          {isRegister && (
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="w-full px-6 py-4 border border-gray-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-indigo-300 text-lg"
+              disabled={loading}
+            >
+              <option value="aluno">Sou Aluno</option>
+              <option value="professor">Sou Professor</option>
+              <option value="responsavel">Sou Responsável</option>
+            </select>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold py-5 rounded-xl text-xl transition shadow-lg disabled:opacity-70 disabled:cursor-not-allowed"
+          >
+            {loading ? "Processando..." : isRegister ? "Criar Minha Conta" : "Entrar na Plataforma"}
+          </button>
+        </form>
+
+        <div className="mt-8 text-center">
           <button
             type="button"
             onClick={() => {
               setIsRegister(!isRegister);
-              setPassword('');
+              setPassword("");
+              setFullName("");
+              setMessage(null);
             }}
-            className="text-indigo-600 font-semibold hover:underline"
+            className="text-indigo-600 hover:text-indigo-800 font-semibold text-lg hover:underline transition"
           >
-            {isRegister ? 'Já tem conta? Faça login' : 'Não tem conta? Crie uma agora'}
+            {isRegister ? "Já tem conta? Faça login" : "Não tem conta? Crie uma agora"}
           </button>
-        </p>
-      </form>
+        </div>
+
+        {/* Placeholder para "Esqueci senha" */}
+        {!isRegister && (
+          <div className="mt-6 text-center">
+            <button className="text-gray-600 hover:text-gray-800 text-sm">
+              Esqueci minha senha
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

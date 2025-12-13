@@ -2,13 +2,118 @@
 @tailwind components;
 @tailwind utilities;
 
-* {
+/* Reset global suave e moderno */
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
+/* Fonte principal suave e legível */
 body {
-  font-family: system-ui, sans-serif;
-  background-color: #f3f4f6;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background: linear-gradient(to bottom right, #eef2ff, #f3e8ff); /* Fundo gradiente sutil e calmo */
+  color: #1e293b; /* Texto escuro suave */
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* Scroll suave em todo o app */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Estilo para textos markdown (prose) - mais bonito e legível */
+.prose {
+  color: #374151;
+  max-width: 100%;
+}
+
+.prose h1, .prose h2, .prose h3 {
+  color: #4f46e5; /* Indigo bonito */
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+}
+
+.prose p {
+  margin-bottom: 1em;
+}
+
+.prose ul, .prose ol {
+  margin-left: 1.5em;
+  margin-bottom: 1em;
+}
+
+.prose li {
+  margin-bottom: 0.5em;
+}
+
+.prose strong {
+  color: #1e293b;
+  font-weight: 600;
+}
+
+/* Botões padrão mais modernos */
+button {
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+}
+
+/* Inputs e selects mais elegantes */
+input, select, textarea {
+  transition: all 0.3s ease;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  ring: 4px solid rgba(99, 102, 241, 0.3); /* Indigo suave */
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2);
+}
+
+/* Scrollbar personalizada (opcional, mas fica lindo) */
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c4b5fd;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a78bfa;
+}
+
+/* Responsividade geral */
+.container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+/* Classe utilitária para cards */
+.card {
+  background: white;
+  border-radius: 1.5rem;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+  transition: all 0.3s ease;
+}
+
+.card:hover {
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
+  transform: translateY(-5px);
 }
